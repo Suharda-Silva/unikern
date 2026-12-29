@@ -20,8 +20,9 @@ jobs:
         run: cargo build -p unikern --target wasm32-unknown-unknown --release
       - name: Stage browser bundle
         run: |
-          mkdir -p dist
-          cp web/index.html web/app.js web/style.css dist/
+          mkdir -p dist/modules
+          cp web/index.html web/app.js web/style.css web/module-host.js dist/
+          cp web/modules/*.json dist/modules/
           cp target/wasm32-unknown-unknown/release/unikern.wasm dist/kernel.wasm
           cp target/wasm32-unknown-unknown/release/unikern.wasm unikern.wasm
           (cd dist && zip -r ../unikern-web-${GITHUB_REF_NAME}.zip .)
