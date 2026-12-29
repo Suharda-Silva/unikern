@@ -13,9 +13,10 @@ mod shell;
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-pub const VERSION: &str = "0.2.0";
-pub const ABI_VERSION: u32 = 2;
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const ABI_VERSION: u32 = 3;
 pub const BOOT_MAGIC: u32 = 0x554E_494B;
+pub const SECURITY_CAPABILITY: u32 = 1;
 
 static BOOTED: AtomicBool = AtomicBool::new(false);
 static UPTIME_SECONDS: AtomicU64 = AtomicU64::new(0);
@@ -46,12 +47,12 @@ pub extern "C" fn unikern_init() -> u32 {
     }
 
     console::clear();
-    console::write_str("UniKern 0.2.0\n");
+    console::write_fmt(format_args!("UniKern {}\n", VERSION));
     console::write_str("UnicornOS browser kernel\n");
     console::write_str("----------------------------------------\n");
     console::write_str("boot: ok\n");
     console::write_str("arch: wasm32\n");
-    console::write_str("abi: 2\n");
+    console::write_fmt(format_args!("abi: {}\n", ABI_VERSION));
     console::write_str("modules: registry online, workers isolated\n");
     console::write_str("security: capability mode, deny by default\n\n");
     console::write_str("Type 'help' for commands.\n> ");
@@ -62,6 +63,9 @@ pub extern "C" fn unikern_init() -> u32 {
 
     BOOT_MAGIC
 }
+
+#[no_mangle]
+pub extern "C" fn unikern_abi_version() -> u32 { ABI_VERSION }
 
 #[no_mangle]
 pub extern "C" fn unikern_tick() -> u64 {
@@ -87,6 +91,57 @@ pub extern "C" fn unikern_output_ptr() -> *const u8 { console::output_ptr() }
 
 #[no_mangle]
 pub extern "C" fn unikern_output_len() -> usize { console::output_len() }
+
+#[no_mangle]
+pub extern "C" fn unikern_module_count() -> u32 { module::count() as u32 }
+
+#[no_mangle]
+pub extern "C" fn unikern_module_state(index: u32) -> u32 {
+    module::get(index as usize)
+        .map(|entry| module::state_code(entry.state))
+        .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn unikern_module_crashes(index: u32) -> u32 {
+    module::get(index as usize).map(|entry| entry.crashes).unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn unikern_module_caps(index: u32) -> u32 {
+    module::get(index as usize).map(|entry| entry.capabilities).unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn unikern_module_name_ptr(index: u32) -> *const u8 {
+    module::get(index as usize)
+        .map(|entry| entry.name.as_ptr())
+        .unwrap_or(core::ptr::null())
+}
+
+#[no_mangle]
+pub extern "C" fn unikern_module_name_len(index: u32) -> usize {
+    module::get(index as usize).map(|entry| entry.name.len()).unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn unikern_event_count() -> u32 { module::events() as u32 }
+
+#[no_mangle]
+pub extern "C" fn unikern_event_module(index: u32) -> u32 {
+    module::event(index as usize).map(|entry| entry.module_id).unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn unikern_event_code(index: u32) -> u32 {
+    module::event(index as usize).map(|entry| entry.code).unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn unikern_security_mode() -> u32 { SECURITY_CAPABILITY }
+
+#[no_mangle]
+pub extern "C" fn unikern_capability_mask() -> u32 { capabilities::mask() }
 
 #[no_mangle]
 pub extern "C" fn unikern_module_event(id: u32, state: u32) -> u32 {
