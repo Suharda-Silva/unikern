@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UniKern — UnicornOS</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="desktop">
+      <section class="window" aria-label="UniKern terminal">
+        <header class="titlebar">
+          <div class="traffic"><span></span><span></span><span></span></div>
+          <strong>UniKern Terminal</strong>
+          <span class="badge" id="status">booting</span>
+        </header>
+        <pre id="terminal" class="terminal" aria-live="polite"></pre>
+        <form id="prompt" class="prompt" autocomplete="off">
+          <span>&gt;</span>
+          <input id="command" autofocus spellcheck="false" placeholder="type help" />
+        </form>
+        <footer class="statusbar">
+          <span>UnicornOS / UniKern</span>
+          <span id="hash">sha256: loading</span>
+        </footer>
+      </section>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,16 @@
+:root { color-scheme: dark; --bg: #0b1020; --panel: #11182b; --panel-2: #0d1424; --line: #27324a; --text: #e8edf7; --muted: #8d9bb5; --accent: #7dd3fc; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background: radial-gradient(circle at 20% 10%, #1d2b52 0, transparent 40%), radial-gradient(circle at 80% 90%, #153b3f 0, transparent 45%), var(--bg); color: var(--text); }
+.desktop { min-height: 100vh; display: grid; place-items: center; padding: 32px; }
+.window { width: min(980px, 100%); min-height: 620px; display: grid; grid-template-rows: auto 1fr auto auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 30px 90px rgb(0 0 0 / 45%); }
+.titlebar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 10px 14px; background: var(--panel-2); border-bottom: 1px solid var(--line); }
+.titlebar strong { font-size: 13px; font-weight: 600; }
+.traffic { display: flex; gap: 8px; }
+.traffic span { width: 12px; height: 12px; border-radius: 50%; background: #3b455c; }
+.traffic span:nth-child(1) { background: #ff5f57; } .traffic span:nth-child(2) { background: #febc2e; } .traffic span:nth-child(3) { background: #28c840; }
+.badge { justify-self: end; font: 11px ui-monospace, monospace; color: var(--accent); border: 1px solid var(--line); padding: 3px 8px; border-radius: 999px; }
+.terminal { margin: 0; padding: 22px; overflow: auto; font: 14px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; color: #d8e2f3; background: linear-gradient(180deg, #0b1324, #0a1020); }
+.prompt { display: flex; gap: 10px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--panel-2); font: 14px ui-monospace, monospace; color: var(--accent); }
+.prompt input { flex: 1; border: 0; outline: 0; color: var(--text); background: transparent; font: inherit; }
+.statusbar { display: flex; justify-content: space-between; gap: 16px; padding: 8px 14px; border-top: 1px solid var(--line); color: var(--muted); font: 11px ui-monospace, monospace; overflow: hidden; }
+#hash { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }

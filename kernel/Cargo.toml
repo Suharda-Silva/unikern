@@ -1,0 +1,9 @@
+[package]
+name = "unikern"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "UniKern: the browser-hosted kernel for UnicornOS"
+
+[lib]
+crate-type = ["cdylib"]

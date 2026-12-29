@@ -1,0 +1,4 @@
+target/
+web/kernel.wasm
+.DS_Store
+*.log
