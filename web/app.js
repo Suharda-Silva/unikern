@@ -11,6 +11,14 @@ const encoder = new TextEncoder();
 
 function append(text) { terminal.textContent += text; terminal.scrollTop = terminal.scrollHeight; }
 
+async function loadKernelBytes() {
+  for (const path of ["kernel.wasm", "unikern.wasm"]) {
+    const response = await fetch(path);
+    if (response.ok) return response.arrayBuffer();
+  }
+  throw new Error("kernel.wasm not found. Copy the built unikern.wasm to web/kernel.wasm.");
+}
+
 function readOutput() {
   const ptr = kernel.exports.unikern_output_ptr();
   const len = kernel.exports.unikern_output_len();
@@ -79,9 +87,7 @@ function sendCommand(line) {
 
 async function boot() {
   try {
-    const response = await fetch("kernel.wasm");
-    if (!response.ok) throw new Error(`kernel.wasm not found (${response.status})`);
-    const bytes = await response.arrayBuffer();
+    const bytes = await loadKernelBytes();
     const digest = await crypto.subtle.digest("SHA-256", bytes);
     const hash = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
     hashLabel.textContent = `sha256: ${hash}`;
@@ -95,7 +101,7 @@ async function boot() {
   } catch (error) {
     status.textContent = "failed";
     append(`\nBoot failed: ${error.message}\n`);
-    append("Run ./scripts/build.sh, then reload this page.\n");
+    append("Build the kernel and place it at web/kernel.wasm, then reload.\n");
   }
 }
 

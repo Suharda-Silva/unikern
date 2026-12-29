@@ -1,4 +1,5 @@
 target/
-web/kernel.wasm
+web/*.wasm
+web/unikern/
 .DS_Store
 *.log
