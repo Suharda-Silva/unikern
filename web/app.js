@@ -4,6 +4,7 @@ const input = document.querySelector("#command");
 const status = document.querySelector("#status");
 const hashLabel = document.querySelector("#hash");
 
+const KERNEL_NAMES = ["UniKern.wasm", "unikern.wasm", "kernel.wasm"];
 let kernel = null;
 const workers = new Map();
 const decoder = new TextDecoder();
@@ -12,11 +13,11 @@ const encoder = new TextEncoder();
 function append(text) { terminal.textContent += text; terminal.scrollTop = terminal.scrollHeight; }
 
 async function loadKernelBytes() {
-  for (const path of ["kernel.wasm", "unikern.wasm"]) {
+  for (const path of KERNEL_NAMES) {
     const response = await fetch(path);
     if (response.ok) return response.arrayBuffer();
   }
-  throw new Error("kernel.wasm not found. Copy the built unikern.wasm to web/kernel.wasm.");
+  throw new Error(`Kernel WASM not found. Expected one of: ${KERNEL_NAMES.join(", ")}`);
 }
 
 function readOutput() {
@@ -101,7 +102,7 @@ async function boot() {
   } catch (error) {
     status.textContent = "failed";
     append(`\nBoot failed: ${error.message}\n`);
-    append("Build the kernel and place it at web/kernel.wasm, then reload.\n");
+    append("Place UniKern.wasm in this folder, then reload.\n");
   }
 }
 
