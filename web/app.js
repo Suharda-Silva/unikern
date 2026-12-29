@@ -5,6 +5,7 @@ const status = document.querySelector("#status");
 const hashLabel = document.querySelector("#hash");
 
 let kernel = null;
+const workers = new Map();
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
@@ -16,12 +17,64 @@ function readOutput() {
   return decoder.decode(new Uint8Array(kernel.exports.memory.buffer, ptr, len));
 }
 
+function moduleEvent(id, state) {
+  if (kernel) kernel.exports.unikern_module_event(id, state);
+}
+
+async function startModule(id) {
+  if (workers.has(id)) return;
+  const manifest = await fetch(`modules/${id === 1 ? "clock" : "unknown"}.manifest.json`);
+  if (!manifest.ok) throw new Error(`manifest missing for module ${id}`);
+  const worker = new Worker("module-host.js");
+  workers.set(id, worker);
+  worker.onmessage = event => {
+    const data = event.data || {};
+    if (data.type === "ready") {
+      moduleEvent(id, 1);
+      append(`\n[module ${id}] ready\n> `);
+    }
+    if (data.type === "log") append(`\n[module ${id}] ${data.message}\n> `);
+  };
+  worker.onerror = error => {
+    moduleEvent(id, 2);
+    append(`\n[module ${id}] crashed: ${error.message}\n> `);
+    workers.delete(id);
+  };
+  worker.postMessage({ type: "start", id });
+}
+
+function stopModule(id) {
+  const worker = workers.get(id);
+  if (worker) {
+    worker.postMessage({ type: "stop" });
+    worker.terminate();
+    workers.delete(id);
+  }
+  moduleEvent(id, 0);
+}
+
+function handlePendingAction() {
+  if (!kernel) return;
+  const action = kernel.exports.unikern_pending_action();
+  if (!action) return;
+  const id = kernel.exports.unikern_pending_module();
+  kernel.exports.unikern_clear_action();
+  if (action === 1) {
+    startModule(id).catch(error => {
+      moduleEvent(id, 2);
+      append(`\n[module ${id}] start failed: ${error.message}\n> `);
+    });
+  }
+  if (action === 2) stopModule(id);
+}
+
 function sendCommand(line) {
   const bytes = encoder.encode(line);
   const ptr = kernel.exports.unikern_input_ptr();
   new Uint8Array(kernel.exports.memory.buffer, ptr, bytes.length).set(bytes);
   kernel.exports.unikern_command(bytes.length);
   append(readOutput());
+  handlePendingAction();
 }
 
 async function boot() {
