@@ -1,0 +1,37 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Build kernel
+        run: cargo build -p unikern --target wasm32-unknown-unknown --release
+      - name: Stage browser bundle
+        run: |
+          mkdir -p dist
+          cp web/index.html web/app.js web/style.css dist/
+          cp target/wasm32-unknown-unknown/release/unikern.wasm dist/kernel.wasm
+          cp target/wasm32-unknown-unknown/release/unikern.wasm unikern.wasm
+          (cd dist && zip -r ../unikern-web-${GITHUB_REF_NAME}.zip .)
+      - name: Generate checksums
+        run: sha256sum unikern-web-${GITHUB_REF_NAME}.zip unikern.wasm > SHA256SUMS
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            unikern-web-${GITHUB_REF_NAME}.zip
+            unikern.wasm
+            SHA256SUMS
+          generate_release_notes: true

@@ -17,3 +17,8 @@ jobs:
         run: cargo build -p unikern --target wasm32-unknown-unknown --release
       - name: Check WASM artifact
         run: test -s target/wasm32-unknown-unknown/release/unikern.wasm
+      - name: Upload kernel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: unikern-wasm
+          path: target/wasm32-unknown-unknown/release/unikern.wasm
