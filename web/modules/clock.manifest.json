@@ -1,0 +1,11 @@
+{
+  "name": "clock",
+  "version": "0.1.0",
+  "entry": "module-host.js",
+  "isolation": "web-worker",
+  "capabilities": ["clock", "log"],
+  "resources": {
+    "memory_mb": 16,
+    "message_rate_per_second": 10
+  }
+}

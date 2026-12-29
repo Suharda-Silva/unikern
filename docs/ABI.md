@@ -1,8 +1,8 @@
-# UniKern Browser ABI v1
+# UniKern Browser ABI v2
 
-The browser ABI is intentionally small. The JavaScript loader owns the page; the kernel owns all command execution and output formatting.
+The browser ABI is intentionally small. The JavaScript loader owns the page; the kernel owns command execution, module state, and output formatting.
 
-## Exports
+## Core exports
 
 | Export | Signature | Purpose |
 |---|---|---|
@@ -14,6 +14,16 @@ The browser ABI is intentionally small. The JavaScript loader owns the page; the
 | `unikern_output_len` | `() -> usize` | Length of valid output bytes. |
 | `memory` | `WebAssembly.Memory` | Kernel linear memory. |
 
+## Module exports
+
+| Export | Signature | Purpose |
+|---|---|---|
+| `unikern_module_event` | `(id, state) -> u32` | Report module state: 0 stopped, 1 running, 2 crashed, 3 starting. |
+| `unikern_pending_action` | `() -> u32` | Return a pending host action: 0 none, 1 start, 2 stop. |
+| `unikern_pending_module` | `() -> u32` | Return the module ID for the pending action. |
+| `unikern_clear_action` | `()` | Acknowledge and clear the pending action. |
+| `unikern_ipc_send` | `(from, to, kind, payload) -> u32` | Send an authorized IPC message. |
+
 ## Boot contract
 
 The loader must instantiate the module, call `unikern_init`, and verify that the returned value is `0x554E494B`. The loader should display the SHA-256 digest of the WASM file before execution.
@@ -24,8 +34,13 @@ The loader must instantiate the module, call `unikern_init`, and verify that the
 2. The loader calls `unikern_command` with the byte length.
 3. The kernel clears the output buffer, executes the command, and appends a prompt.
 4. The loader reads `unikern_output_len` bytes from the output pointer.
+5. The loader checks `unikern_pending_action` and starts or stops the requested worker.
 
-Invalid UTF-8 is treated as an empty command. Commands longer than 512 bytes are truncated.
+## Module contract
+
+Each module runs in a dedicated Web Worker. The kernel never shares mutable memory with a module. The host maps worker lifecycle events back into `unikern_module_event` and routes messages through capability-checked IPC.
+
+A module manifest declares its name, version, entry point, isolation type, capabilities, and resource limits. Phase 2 enforces capability presence for IPC routing; per-module capability masks and rate limiting are completed in the next hardening pass.
 
 ## Versioning
 

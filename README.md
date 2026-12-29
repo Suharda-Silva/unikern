@@ -2,7 +2,7 @@
 
 UniKern is the minimal, secure, browser-hosted kernel for **UnicornOS**.
 
-This repository implements the first browser milestone: a Rust/WebAssembly kernel that boots in a tab, exposes a small syscall-oriented core, and provides a terminal for inspecting kernel state.
+This repository implements the browser kernel: a Rust/WebAssembly core that boots in a tab, exposes a capability-oriented core, and provides isolated module workers and a terminal for inspecting kernel state.
 
 ## Development transparency
 
@@ -14,19 +14,21 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the review and branch policy.
 
 ## Status
 
-Phase 1: **Browser boot and kernel core**
+Phase 2: **Isolated modules and IPC**
 
 - Bootable `no_std` Rust kernel compiled to WebAssembly
 - Bump allocator and structured console output
 - Cooperative scheduler stub with task table
-- Capability table
-- Fixed-size inter-process message queue
-- Browser terminal with built-in commands
+- Capability table with IPC and module-control rights
+- Fixed-size inter-process message queue with deny counters
+- Module registry with lifecycle states and crash counts
+- Web Worker isolation for the clock module
+- Module manifests with declared capabilities and resource limits
+- Browser terminal controls for starting and stopping modules
 - SHA-256 kernel hash displayed at boot
-- GitHub Actions build for `wasm32-unknown-unknown`
-- Tagged releases produce a downloadable browser bundle
+- GitHub Actions build and tagged release packaging
 
-The read-only Task Manager, module isolation, and full shell live in the separate [UnicornOS repository](https://github.com/Suharda-Silva/unicornos) and arrive in later phases.
+The read-only Task Manager and full shell live in the separate [UnicornOS repository](https://github.com/Suharda-Silva/unicornos) and arrive in later phases.
 
 ## Build
 
@@ -45,23 +47,6 @@ python3 -m http.server 8080 --directory web
 
 Open <http://localhost:8080>.
 
-## Download and run
-
-Tagged releases include:
-
-- `unikern-web-<version>.zip`: a static browser bundle
-- `unikern.wasm`: the kernel binary
-- `SHA256SUMS`: checksums for release artifacts
-
-Download the bundle, unzip it, and serve the directory. Browsers block WebAssembly loading from `file://`, so a local web server is required:
-
-```bash
-unzip unikern-web-v0.1.0.zip -d unikern-web
-python3 -m http.server 8080 --directory unikern-web
-```
-
-A native `.iso` or standalone executable is not available yet. Those become relevant when the x86-64 native port begins. The current deliverable is a browser kernel, not a bootable PC image.
-
 ## Terminal commands
 
 | Command | Purpose |
@@ -72,27 +57,28 @@ A native `.iso` or standalone executable is not available yet. Those become rele
 | `mem` | Show heap usage |
 | `caps` | Show capability mask |
 | `ps` | Show scheduler task table |
-| `mq` | Show message queue counters |
+| `modules` | List module registry and states |
+| `start clock` | Start the isolated clock worker |
+| `stop clock` | Stop the clock worker |
+| `logs` | Show recent module events |
+| `mq` | Show IPC counters |
 | `about` | Show project information |
 | `clear` | Clear the terminal |
 | `panic` | Deliberately trap the kernel for testing |
+
+## Module isolation
+
+The clock module runs in its own Web Worker. It cannot read kernel memory or call kernel exports directly. The browser host maps its lifecycle into kernel events and routes control through a pending-action protocol.
+
+This is a real isolation boundary, but Phase 2 is not yet a complete security sandbox. Per-module capability masks, message-rate enforcement, and worker resource quotas are the next hardening pass.
 
 ## Layout
 
 ```text
 kernel/       Rust kernel (no_std)
-web/          Browser loader and terminal
-scripts/      Build helpers
+web/          Browser loader, terminal, workers, and manifests
 docs/         ABI and design notes
 ```
-
-## Design principles
-
-- Keep the trusted core small.
-- Isolate modules and communicate through explicit messages.
-- Deny by default; grant capabilities explicitly.
-- Make health and boot state observable.
-- Keep browser-specific code behind a host abstraction layer.
 
 ## License
 
