@@ -107,7 +107,7 @@ pub fn request_start(id: u32) -> bool {
         }
         MODULES[index].state = ModuleState::Suspended;
     }
-    record(id, event_code(ModuleState::Suspended));
+    record(id, state_code(ModuleState::Suspended));
     ACTION_MODULE.store(id, Ordering::SeqCst);
     ACTION.store(ACTION_START, Ordering::SeqCst);
     true
@@ -137,7 +137,7 @@ pub fn clear_action() {
     ACTION.store(ACTION_NONE, Ordering::SeqCst);
 }
 
-fn event_code(state: ModuleState) -> u32 {
+pub fn state_code(state: ModuleState) -> u32 {
     match state {
         ModuleState::Empty | ModuleState::Stopped => 0,
         ModuleState::Running => 1,
@@ -154,7 +154,7 @@ pub fn set_state(id: u32, state: ModuleState) -> bool {
         }
         MODULES[index].state = state;
     }
-    record(id, event_code(state));
+    record(id, state_code(state));
     true
 }
 
