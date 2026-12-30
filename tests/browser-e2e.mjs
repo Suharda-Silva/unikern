@@ -145,7 +145,7 @@ try {
   await send("Page.enable");
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
-  await waitForText("UniKern 0.3.1");
+  await waitForText("UniKern 0.3.2");
   await waitForText("abi: 4");
 
   await runCommand("modules");

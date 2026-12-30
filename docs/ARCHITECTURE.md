@@ -76,8 +76,9 @@ implementation languages while pre-alpha.
 ## Roadmap shape
 
 - v0.3.1: correctness, tests and trust baseline.
-- v0.3.2: signed release manifest and provenance verification, starting with
-  GitHub attestations.
+- v0.3.2: versioned release manifest and GitHub build provenance. An offline
+  project signing key and consumer-side provenance verification remain future
+  work.
 - v0.4.0: single live kernel host worker with terminal and observer channels.
 - v0.5.0: portable core adapters and deterministic simulator.
 - Later: real modules and VFS, host bridge and MCP service, desktop, native

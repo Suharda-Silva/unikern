@@ -36,6 +36,8 @@ jobs:
         run: test -s target/wasm32-unknown-unknown/release/unikern.wasm
       - name: ABI contract tests
         run: node --test tests/abi-contract.test.mjs
+      - name: Release manifest tests
+        run: node --test tests/release-manifest.test.mjs
       - name: Stage browser bundle
         run: cp target/wasm32-unknown-unknown/release/unikern.wasm web/unikern.wasm
       - name: Browser end-to-end test
