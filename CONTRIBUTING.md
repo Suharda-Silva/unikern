@@ -33,3 +33,14 @@ AI-assisted contributions are allowed. The contributor remains responsible for r
 ## Releases
 
 Releases are created from tags matching `v*`, such as `v0.1.0`. A release must pass the WASM build before publication.
+
+
+## Verification
+
+Before opening a pull request, run the verification suite in the README.
+Kernel, ABI, capability, lifecycle and security changes need regression tests
+for the fault or invariant they touch. Do not weaken a test, specification or
+security check to make CI pass.
+
+Documentation claims must match the mechanism that exists. If a feature is a
+stub, a registry entry or a future milestone, say so plainly.

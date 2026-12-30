@@ -1,47 +1,164 @@
-# UniKern Browser ABI v2
+# UniKern Browser ABI v4
 
-The browser ABI is intentionally small. The JavaScript loader owns the page; the kernel owns command execution, module state, and output formatting.
+UniKern 0.3.1 exposes ABI 4. The JavaScript host owns the page and workers.
+The kernel owns command execution, module lifecycle state, capability policy,
+IPC queue state and output formatting. The canonical artifact name is
+`unikern.wasm`.
 
-## Core exports
+All integer exports are WebAssembly `i32` values unless stated otherwise.
+JavaScript therefore sees values above `0x7fffffff` as negative numbers.
+Hosts must normalise unsigned fields with `value >>> 0`. The invalid-value
+sentinel is `0xffffffff`, seen in JavaScript as `-1` before normalisation.
+
+## Status codes
+
+| Code | Meaning |
+|---:|---|
+| 0 | Success |
+| 1 | Kernel is not booted |
+| 2 | Invalid input, or unknown module or IPC sender where stated |
+| 3 | Unsupported module, or unknown IPC recipient where stated |
+| 4 | Invalid lifecycle transition, or IPC capability denied where stated |
+| 5 | Host action queue full, or invalid IPC kind where stated |
+| 6 | IPC queue full |
+| 7 | IPC queue has no message for the recipient |
+
+Each function below states which meanings apply.
+
+## Boot and console exports
 
 | Export | Signature | Purpose |
 |---|---|---|
-| `unikern_init` | `() -> u32` | Boot the kernel. Returns `0x554E494B`. |
-| `unikern_tick` | `() -> u64` | Advance the clock by one second. |
-| `unikern_input_ptr` | `() -> *mut u8` | Pointer to the command input buffer. |
-| `unikern_command` | `(len: usize) -> u32` | Execute the UTF-8 command in the input buffer. |
-| `unikern_output_ptr` | `() -> *const u8` | Pointer to the output buffer. |
-| `unikern_output_len` | `() -> usize` | Length of valid output bytes. |
+| `unikern_init` | `() -> u32` | Boot once. Returns boot magic `0x554e494b`. Later calls return the magic without resetting state. |
+| `unikern_is_booted` | `() -> u32` | `1` after boot, otherwise `0`. |
+| `unikern_abi_version` | `() -> u32` | Returns `4`. |
+| `unikern_tick` | `() -> u64` | Advance uptime by one second after boot. Returns `0` before boot. JavaScript receives a `BigInt`. |
+| `unikern_input_ptr` | `() -> *mut u8` | Command input buffer address. |
+| `unikern_input_capacity` | `() -> usize` | Maximum command bytes the host may write. Currently 512. |
+| `unikern_command` | `(len: usize) -> u32` | Execute a UTF-8 command. Returns shell status, `1` before boot, or `2` for overlong or invalid UTF-8 input. |
+| `unikern_output_ptr` | `() -> *const u8` | Output buffer address. |
+| `unikern_output_len` | `() -> usize` | Valid output byte count. |
+| `unikern_output_truncated` | `() -> u32` | `1` if the last output was truncated. |
 | `memory` | `WebAssembly.Memory` | Kernel linear memory. |
 
-## Module exports
+The host must check `unikern_input_capacity()` before writing command bytes.
+The kernel rejects an overlong length, but it cannot undo a host write that
+has already passed the buffer.
 
-| Export | Signature | Purpose |
-|---|---|---|
-| `unikern_module_event` | `(id, state) -> u32` | Report module state: 0 stopped, 1 running, 2 crashed, 3 starting. |
-| `unikern_pending_action` | `() -> u32` | Return a pending host action: 0 none, 1 start, 2 stop. |
-| `unikern_pending_module` | `() -> u32` | Return the module ID for the pending action. |
-| `unikern_clear_action` | `()` | Acknowledge and clear the pending action. |
-| `unikern_ipc_send` | `(from, to, kind, payload) -> u32` | Send an authorized IPC message. |
+## Capability bits
 
-## Boot contract
+| Bit | Name | Meaning |
+|---:|---|---|
+| 0 | `log` | Emit module log messages through the host |
+| 1 | `clock` | Read clock or timer services |
+| 2 | `console` | Use the terminal console |
+| 3 | `memory` | Use memory reporting services |
+| 4 | `ipc` | Send IPC messages |
+| 5 | `module` | Request module lifecycle changes |
 
-The loader must instantiate the module, call `unikern_init`, and verify that the returned value is `0x554E494B`. The loader should display the SHA-256 digest of the WASM file before execution.
+`unikern_capability_mask()` returns the trusted host and terminal principal
+mask. It is not a module mask. Module masks are returned by
+`unikern_module_caps(index)` and must match the module manifest. No current
+module holds the `module` capability.
 
-## Command contract
+## Module lifecycle
 
-1. The loader writes UTF-8 bytes into the input buffer.
-2. The loader calls `unikern_command` with the byte length.
-3. The kernel clears the output buffer, executes the command, and appends a prompt.
-4. The loader reads `unikern_output_len` bytes from the output pointer.
-5. The loader checks `unikern_pending_action` and starts or stops the requested worker.
+State codes:
+
+| Code | State |
+|---:|---|
+| 0 | stopped |
+| 1 | running |
+| 2 | crashed |
+| 3 | starting |
+| 4 | stopping |
+| 5 | suspended |
+
+Valid host-reported transitions are starting to running, stopped or crashed;
+running to stopped or crashed; stopping to stopped or crashed; crashed to
+stopped; and suspended to stopped. Duplicate reports are idempotent. Invalid
+transitions return `4` and change nothing. Crash counters increment only on
+entry to crashed.
+
+Terminal `start` accepts stopped or crashed startable modules. Terminal
+`stop` accepts starting or running modules, so a start can be cancelled.
+Unsupported registry entries cannot start and are not recorded as crashes.
+
+Host actions are queued in order, capacity 8:
+
+| Export | Purpose |
+|---|---|
+| `unikern_pending_action` | `0` none, `1` start, `2` stop |
+| `unikern_pending_module` | Module ID for the head action, or `0` |
+| `unikern_pending_action_count` | Number of queued actions |
+| `unikern_clear_action` | Acknowledge and remove the head action |
+| `unikern_module_event(id, state)` | Report a lifecycle transition. Returns status codes above. |
+
+The host must drain the queue until `unikern_pending_action()` returns `0`.
+
+## Observability exports
+
+These exports read state only. Invalid indexes return `0xffffffff`, except
+the name pointer, which returns null, and name length, which returns
+`usize::MAX`.
+
+| Export | Purpose |
+|---|---|
+| `unikern_module_count` | Registered module count, `0` before boot |
+| `unikern_module_id(index)` | Stable module ID |
+| `unikern_module_state(index)` | State code |
+| `unikern_module_crashes(index)` | Crash count |
+| `unikern_module_caps(index)` | Capability mask |
+| `unikern_module_startable(index)` | `1` if a worker implementation exists |
+| `unikern_module_name_ptr(index)` | Name address in linear memory |
+| `unikern_module_name_len(index)` | Name byte length |
+| `unikern_event_count` | Retained event count, maximum 32 |
+| `unikern_event_total` | Total events recorded, saturating at `0xffffffff` |
+| `unikern_event_oldest_sequence` | Oldest retained sequence |
+| `unikern_event_sequence(index)` | Sequence for a retained event, oldest first |
+| `unikern_event_module(index)` | Module ID for a retained event |
+| `unikern_event_code(index)` | State code for a retained event |
+| `unikern_security_mode` | `0` before boot, `1` capability mode after boot |
+| `unikern_capability_mask` | Host and terminal principal mask |
+
+Event sequences start at 0 and increase by one. If the oldest retained
+sequence is greater than 0, earlier events have been truncated and consumers
+must report the gap.
+
+## IPC
+
+| Export | Purpose |
+|---|---|
+| `unikern_ipc_send(from, to, kind, payload)` | Validate and queue a message |
+| `unikern_ipc_receive(to)` | Remove the oldest message for a recipient |
+| `unikern_ipc_received_from` | Sender of the last received message |
+| `unikern_ipc_received_kind` | Kind of the last received message |
+| `unikern_ipc_received_payload` | Payload of the last received message |
+| `unikern_ipc_depth` | Queued message count |
+| `unikern_ipc_sent` | Accepted message count |
+| `unikern_ipc_dropped` | Queue-full rejection count |
+| `unikern_ipc_denied` | Authorization or validation rejection count |
+| `unikern_ipc_received` | Delivered message count |
+
+Message kind must be from 1 to 255. Sender and recipient must be registered
+modules. The sender module must hold the `ipc` capability. Queue capacity is
+32. Delivery is oldest first per recipient.
+
+Current trust limit: the browser host mediates IPC and supplies the sender
+ID, so the host must not let a worker choose another module identity.
+Per-module channels in the host-worker milestone will bind sender identity to
+the channel instead of a caller-supplied field.
 
 ## Module contract
 
-Each module runs in a dedicated Web Worker. The kernel never shares mutable memory with a module. The host maps worker lifecycle events back into `unikern_module_event` and routes messages through capability-checked IPC.
-
-A module manifest declares its name, version, entry point, isolation type, capabilities, and resource limits. Phase 2 enforces capability presence for IPC routing; per-module capability masks and rate limiting are completed in the next hardening pass.
+Each startable module runs in a dedicated Web Worker and has a manifest with
+name, version, entry, isolation, capabilities and positive resource limits.
+The host validates the manifest capability mask against the kernel registry
+before starting the worker. The kernel never shares mutable memory with a
+module.
 
 ## Versioning
 
-Breaking changes to this ABI increment `ABI_VERSION` in `kernel/src/lib.rs` and require a matching update to this document.
+Breaking ABI changes increment `ABI_VERSION`, update this document in the
+same pull request, and add ABI contract tests. Hosts must refuse an ABI they
+do not implement.

@@ -1,9 +1,12 @@
 [package]
 name = "unikern"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 license = "MIT"
 description = "UniKern: the browser-hosted kernel for UnicornOS"
 
 [lib]
 crate-type = ["cdylib"]
+
+[dependencies]
+unikern-core = { path = "../core" }
