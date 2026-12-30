@@ -8,6 +8,7 @@ const root = new URL("../web/", import.meta.url).pathname;
 const mime = {
   ".html": "text/html",
   ".js": "text/javascript",
+  ".mjs": "text/javascript",
   ".css": "text/css",
   ".json": "application/json",
   ".wasm": "application/wasm",
@@ -96,8 +97,15 @@ await new Promise((resolve, reject) => {
 
 let nextId = 1;
 const pending = new Map();
+const browserErrors = [];
 socket.addEventListener("message", event => {
   const message = JSON.parse(event.data);
+  if (message.method === "Runtime.exceptionThrown") {
+    browserErrors.push(message.params.exceptionDetails.text);
+  }
+  if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") {
+    browserErrors.push(message.params.args.map(argument => argument.value || argument.description).join(" "));
+  }
   if (!message.id || !pending.has(message.id)) return;
   const { resolve, reject } = pending.get(message.id);
   pending.delete(message.id);
@@ -125,12 +133,20 @@ async function evaluate(expression) {
 
 async function waitForText(text) {
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    const terminal = await evaluate("document.querySelector('#terminal').textContent");
+    const terminal = await evaluate("document.querySelector('#terminal')?.textContent || ''");
     if (terminal.includes(text)) return terminal;
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  const terminal = await evaluate("document.querySelector('#terminal').textContent");
-  throw new Error(`Timed out waiting for ${JSON.stringify(text)}. Terminal was:\n${terminal}`);
+  const terminal = await evaluate("document.querySelector('#terminal')?.textContent || ''");
+  throw new Error(`Timed out waiting for ${JSON.stringify(text)}. Terminal was:\n${terminal}\nBrowser errors: ${browserErrors.join("\n")}`);
+}
+
+async function waitForCondition(expression) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (await evaluate(expression)) return;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error(`Timed out waiting for browser condition: ${expression}`);
 }
 
 async function runCommand(command) {
@@ -145,8 +161,37 @@ try {
   await send("Page.enable");
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
-  await waitForText("UniKern 0.3.2");
+  await waitForText("UniKern 0.4.0");
   await waitForText("abi: 4");
+
+  await evaluate(`(() => {
+    const worker = new SharedWorker(new URL("kernel-host.js", location.href), {
+      type: "module",
+      name: "unikern-kernel-host",
+    });
+    window.__observerMessages = [];
+    window.__observerPort = worker.port;
+    worker.port.addEventListener("message", event => window.__observerMessages.push(event.data));
+    worker.port.start();
+    worker.port.postMessage({ type: "connect", protocol: 1, role: "observer" });
+  })()`);
+  await waitForCondition("window.__observerMessages.some(message => message.type === 'connected')");
+  await evaluate("window.__observerPort.postMessage({ type: 'snapshot', requestId: 1 })");
+  await evaluate("window.__observerPort.postMessage({ type: 'subscribe', requestId: 2 })");
+  await waitForCondition("window.__observerMessages.some(message => message.requestId === 1 && message.snapshot)");
+  const snapshotValid = await evaluate(`(() => {
+    const snapshot = window.__observerMessages.find(message => message.requestId === 1).snapshot;
+    return snapshot.protocol === 1 &&
+      snapshot.kernel.version === "0.4.0" &&
+      snapshot.kernel.abi === 4 &&
+      snapshot.modules.some(module => module.name === "clock" && module.state === "stopped") &&
+      ["sent", "received", "dropped", "denied", "depth"].every(key => key in snapshot.ipc) &&
+      ["retained", "total", "oldestSequence", "entries"].every(key => key in snapshot.events) &&
+      snapshot.principals.some(principal => principal.role === "observer");
+  })()`);
+  if (!snapshotValid) throw new Error("Observer snapshot did not match protocol v1 shape");
+  await evaluate("window.__observerPort.postMessage({ type: 'command', requestId: 3, command: 'version' })");
+  await waitForCondition("window.__observerMessages.some(message => message.requestId === 3 && message.type === 'rejected')");
 
   await runCommand("modules");
   await waitForText("clock");
@@ -154,6 +199,11 @@ try {
   await waitForText("not startable yet");
   await runCommand("start clock");
   await waitForText("[module 1] ready");
+  await waitForCondition(`window.__observerMessages.some(message =>
+    message.type === "event" &&
+    message.event.kind === "module-state" &&
+    message.event.module.id === 1 &&
+    message.event.module.state === "running")`);
   await runCommand("modules");
   await waitForText("running");
   await runCommand("stop clock");
@@ -162,6 +212,7 @@ try {
   await waitForText("event 0");
   await runCommand("x".repeat(600));
   await waitForText("command too long");
+  await evaluate("window.__observerPort.postMessage({ type: 'disconnect' })");
   console.log("Browser end-to-end test passed");
 } finally {
   socket.close();

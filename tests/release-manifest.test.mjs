@@ -16,9 +16,9 @@ async function createManifest(fixture) {
     fixture.artifactPath,
     fixture.bundleDirectory,
     fixture.bundleArchivePath,
-    "v0.3.2",
+    "v0.4.0",
     "a".repeat(40),
-    "Suharda-Silva/unikern/.github/workflows/release.yml@refs/tags/v0.3.2",
+    "Suharda-Silva/unikern/.github/workflows/release.yml@refs/tags/v0.4.0",
     "123456789",
   ]);
 }
@@ -30,7 +30,7 @@ test("valid release manifest binds metadata to the exact WASM and bundle bytes",
 
   const manifest = await verifyReleaseManifest(fixture);
   assert.equal(manifest.manifestVersion, 1);
-  assert.equal(manifest.unikernVersion, "0.3.2");
+  assert.equal(manifest.unikernVersion, "0.4.0");
   assert.equal(manifest.abiVersion, 4);
   assert.equal(manifest.artifact.name, "unikern.wasm");
   assert.equal(

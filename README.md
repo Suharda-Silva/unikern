@@ -26,9 +26,9 @@ rather than presented as production-ready.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the review and branch policy and
 [SECURITY.md](SECURITY.md) for vulnerability reporting.
 
-## Status: v0.3.2, ABI 4
+## Status: v0.4.0, ABI 4
 
-UniKern 0.3.2, ABI 4:
+UniKern 0.4.0, ABI 4:
 
 - Portable `unikern-core` crate for capabilities, module lifecycle and IPC,
   separated from the browser adapter.
@@ -40,6 +40,13 @@ UniKern 0.3.2, ABI 4:
   crash counters and a sequenced event ring.
 - Bounded host action queue, so lifecycle requests are not overwritten.
 - Web Worker isolation for the clock module, with manifest validation.
+- A SharedWorker kernel host that owns the sole WASM instance, tick loop,
+  module lifecycle and module-worker channels. The terminal connects as a
+  control client; observer clients can request snapshots and subscribe to
+  events from that same live instance.
+- Protocol v1 binds each client's control or observer role at connection.
+  Observer mutations are rejected and logged by the host worker. This is
+  protocol enforcement, not authentication or cryptographic isolation.
 - Host-mediated IPC with sender, recipient, capability and kind validation,
   per-recipient delivery and explicit queue-full behaviour.
 - Read-only observability exports with unambiguous invalid-value behaviour.
@@ -52,14 +59,26 @@ UniKern 0.3.2, ABI 4:
   unattested artifacts are not verified.
 
 The read-only Task Manager lives in the separate
-[UnicornOS repository](https://github.com/Suharda-Silva/unicornos). It
-currently inspects a private kernel copy. Live observation of the terminal
-kernel arrives with the single kernel host worker milestone.
+[UnicornOS repository](https://github.com/Suharda-Silva/unicornos). The
+UniKern host protocol now supports live observation, but the Task Manager has
+not yet been changed to connect to it and may still inspect a private copy.
 
 ## Known limitations
 
 - The browser host is trusted to mediate lifecycle and IPC sender identity.
-  Per-module channels will bind identity to the channel.
+- Same-origin page scripts are trusted. There is no client authentication;
+  any same-origin script able to connect can request the control role. The
+  observer role is read-only because the host worker rejects its mutating
+  protocol messages, not because the role is cryptographically protected.
+- Browsers do not expose `Worker` construction in the SharedWorker global
+  scope. The host therefore asks the initiating control client to create a
+  module worker and transfers a private `MessagePort` to the host. The host
+  owns lifecycle state and module communication, but the creating page holds
+  the browser's Worker handle; closing that page stops the module.
+- SharedWorker-capable browsers share one live kernel per origin and worker
+  name. If SharedWorker is unavailable, the visible dedicated-worker fallback
+  is local to one tab and does not provide cross-tab observation or a single
+  instance across clients.
 - Workers cannot read kernel memory, but a worker still has ordinary web
   platform powers. Manifest resource limits are validated, not yet enforced
   as quotas.
@@ -80,10 +99,9 @@ Node.js for ABI and browser tests.
 python3 -m http.server 8080 --directory web
 ```
 
-Open <http://localhost:8080>. The canonical artifact name is
-`unikern.wasm`. The loader temporarily accepts `UniKern.wasm` and
-`kernel.wasm` from older downloads and warns in the browser console. That
-fallback will be removed in v0.4.0.
+Open <http://localhost:8080>. The only accepted artifact name is
+`unikern.wasm`. On browsers without SharedWorker support, the terminal reports
+`local only` to make the per-tab fallback visible.
 
 Run the verification suite:
 
@@ -95,12 +113,15 @@ cargo clippy -p unikern --target wasm32-unknown-unknown --lib --locked -- -D war
 cargo build -p unikern --target wasm32-unknown-unknown --release --locked
 node --test tests/abi-contract.test.mjs
 node --test tests/release-manifest.test.mjs
+node --test tests/kernel-protocol.test.mjs
 cp target/wasm32-unknown-unknown/release/unikern.wasm web/unikern.wasm
 node tests/browser-e2e.mjs
 ```
 
 The browser test uses Chrome or Chromium from `CHROME_BIN` or the system
-path. In CI it is required and fails if no browser is available.
+path. It verifies terminal control, observer mutation rejection, snapshot
+shape and a live module-state event on a second observer connection. In CI
+the browser is required and the test fails if none is available.
 
 ## Terminal commands
 

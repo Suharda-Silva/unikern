@@ -35,8 +35,20 @@ Current code maps to that direction as follows:
 - `core/` is `unikern-core`, the portable policy and state-machine crate.
 - `kernel/` is the browser WASM adapter: exports, console, allocator,
   scheduler display table and shell formatting.
-- `web/` is the browser host: loader, terminal, worker management and module
-  manifests.
+- `web/kernel-host.js` is the browser kernel host worker. In SharedWorker
+  browsers it owns the one WASM instance, boot, tick loop, host-action queue
+  and module lifecycle for its origin and worker name. Because browsers do
+  not expose `Worker` construction in the SharedWorker global scope, the
+  initiating control client creates each dedicated module worker and transfers
+  its private `MessagePort` to the host. The host owns module communication
+  and lifecycle state, while the creating page retains the Worker handle.
+  `web/app.js` is a protocol v1 control client, and observer clients receive
+  snapshots and subscribed events through `web/kernel-protocol.mjs`.
+- Where SharedWorker is unavailable, the terminal uses a dedicated-worker
+  fallback. That fallback has one kernel per tab and does not claim shared
+  live observation across tabs.
+- A module worker's browser lifetime is tied to the page that created it. If
+  that control page disconnects, the host reports the module as crashed.
 
 ## Principles
 
@@ -54,9 +66,11 @@ Current code maps to that direction as follows:
 7. Evidence over claims. A feature is done when tests, measurements or proofs
    in CI demonstrate it.
 8. One canonical artifact name: `unikern.wasm`.
-9. Observation and recovery are separate principals. The Task Manager
-   observer is read-only. Repair requires a signed recovery authority and user
-   confirmation.
+9. Observation and recovery are separate principals. The v1 host worker
+   enforces the observer role by rejecting mutating messages. It does not
+   authenticate clients or cryptographically protect roles; same-origin code
+   is trusted and can request control. Repair requires a signed recovery
+   authority and user confirmation.
 10. Compatibility is a matrix with versions and test results, not a slogan.
 
 ## Implementation languages
@@ -80,6 +94,8 @@ implementation languages while pre-alpha.
   project signing key and consumer-side provenance verification remain future
   work.
 - v0.4.0: single live kernel host worker with terminal and observer channels.
+  The separate UnicornOS Task Manager client is not part of this repository
+  change.
 - v0.5.0: portable core adapters and deterministic simulator.
 - Later: real modules and VFS, host bridge and MCP service, desktop, native
   x86-64 boot, RISC-V, ARM, and a defined application compatibility subset.
