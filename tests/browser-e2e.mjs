@@ -213,6 +213,14 @@ try {
   await runCommand("x".repeat(600));
   await waitForText("command too long");
   await evaluate("window.__observerPort.postMessage({ type: 'disconnect' })");
+
+  await send("Page.addScriptToEvaluateOnNewDocument", {
+    source: "Object.defineProperty(window, 'SharedWorker', { value: undefined })",
+  });
+  await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
+  await waitForCondition("document.querySelector('#status')?.textContent === 'local only'");
+  await runCommand("version");
+  await waitForText("ABI 4");
   console.log("Browser end-to-end test passed");
 } finally {
   socket.close();

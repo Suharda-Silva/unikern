@@ -102,7 +102,15 @@ async function startModule(id, client) {
 
 function failModuleWorker(id, record, message) {
   if (moduleWorkers.get(id) !== record || record.cancelled) return;
+  record.cancelled = true;
   clearTimeout(record.timeout);
+  if (hub.clients.has(record.client.id)) {
+    record.client.port.postMessage({
+      type: "terminate-module-worker",
+      moduleId: id,
+      requestId: record.requestId,
+    });
+  }
   record.port?.close();
   moduleWorkers.delete(id);
   reportModuleEvent(id, 2);
@@ -167,13 +175,14 @@ function drainActions(client) {
     const id = kernel.exports.unikern_pending_module();
     kernel.exports.unikern_clear_action();
     if (action === 1) {
-      startModule(id, client).catch(error => {
-        const record = moduleWorkers.get(id);
-        if (record && !record.cancelled) {
-          moduleWorkers.delete(id);
-          reportModuleEvent(id, 2);
-          hub.publish({ kind: "module-log", moduleId: id, message: `start failed: ${error.message}` });
-        }
+      const pendingStart = startModule(id, client);
+      const record = moduleWorkers.get(id);
+      pendingStart.catch(error => {
+        if (!record || moduleWorkers.get(id) !== record || record.cancelled) return;
+        clearTimeout(record.timeout);
+        moduleWorkers.delete(id);
+        reportModuleEvent(id, 2);
+        hub.publish({ kind: "module-log", moduleId: id, message: `start failed: ${error.message}` });
       });
     }
     if (action === 2) stopModule(id);
@@ -273,18 +282,21 @@ const bootPromise = boot().catch(error => {
   return error;
 });
 
-async function connect(port) {
+async function connect(port, initialMessage, hasInitialMessage = false) {
   const error = await bootPromise;
   if (error instanceof Error) {
     port.postMessage({ type: "boot-failed", message: error.message });
     return;
   }
-  hub.connect(port);
+  hub.connect(port, initialMessage, hasInitialMessage);
 }
 
 if ("onconnect" in self) {
   sharedHost = true;
   self.onconnect = event => connect(event.ports[0]);
 } else {
-  self.onmessage = () => connect(self);
+  self.onmessage = event => {
+    self.onmessage = null;
+    connect(self, event.data, true);
+  };
 }

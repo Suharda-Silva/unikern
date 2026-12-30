@@ -58,6 +58,19 @@ test("observer role is fixed at connect and rejects mutation", async () => {
   assert.equal(hub.principals()[0].role, "observer");
 });
 
+test("dedicated-worker fallback preserves its first connect message", async () => {
+  const hub = new ClientHub({
+    snapshot: () => ({}),
+    handleRequest: () => ({}),
+  });
+  const port = new TestPort();
+  hub.connect(port, { type: "connect", protocol: 1, role: "control" }, true);
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(port.messages[0].type, "connected");
+  assert.equal(port.messages[0].role, "control");
+});
+
 test("protocol v1 snapshot exposes kernel, module, IPC, event and principal state", () => {
   const memory = new Uint8Array(64);
   memory.set(new TextEncoder().encode("clock"), 8);

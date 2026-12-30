@@ -82,7 +82,7 @@ export class ClientHub {
     this.nextClientId = 1;
   }
 
-  connect(port) {
+  connect(port, initialMessage, hasInitialMessage = false) {
     const pending = { port, client: null };
     const receive = event => {
       const message = event.data;
@@ -94,6 +94,7 @@ export class ClientHub {
     };
     port.addEventListener("message", receive);
     port.start?.();
+    if (hasInitialMessage) queueMicrotask(() => receive({ data: initialMessage }));
   }
 
   accept(pending, message) {
@@ -138,9 +139,9 @@ export class ClientHub {
     }
 
     if (message.type === "disconnect") {
+      this.onDisconnect(client);
       this.clients.delete(client.id);
       client.port.close?.();
-      this.onDisconnect(client);
       return;
     }
     if (message.type === "snapshot") {
