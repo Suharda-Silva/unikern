@@ -1,6 +1,6 @@
 # UniKern Browser ABI v4
 
-UniKern 0.3.2 exposes ABI 4. The JavaScript host owns the page and workers.
+UniKern 0.4.0 exposes ABI 4. The JavaScript host worker owns the WASM instance.
 The kernel owns command execution, module lifecycle state, capability policy,
 IPC queue state and output formatting. The canonical artifact name is
 `unikern.wasm`.
@@ -146,8 +146,8 @@ modules. The sender module must hold the `ipc` capability. Queue capacity is
 
 Current trust limit: the browser host mediates IPC and supplies the sender
 ID, so the host must not let a worker choose another module identity.
-Per-module channels in the host-worker milestone will bind sender identity to
-the channel instead of a caller-supplied field.
+Per-module channels remain future work to bind sender identity to the channel
+instead of a caller-supplied field.
 
 ## Module contract
 
@@ -156,6 +156,55 @@ name, version, entry, isolation, capabilities and positive resource limits.
 The host validates the manifest capability mask against the kernel registry
 before starting the worker. The kernel never shares mutable memory with a
 module.
+
+## Browser host client protocol v1
+
+`web/kernel-host.js` owns the sole WASM instance in SharedWorker-capable
+browsers. It boots and ticks the kernel, drains host actions and owns module
+lifecycle state and communication. Clients send structured-clone messages
+over a `MessagePort`; they never receive the WASM instance or its memory.
+
+The browser does not expose the `Worker` constructor inside a SharedWorker.
+For a start action, the host asks the initiating control client to create the
+dedicated module worker and transfer a private `MessagePort` back to the host.
+The host mediates all module messages and lifecycle reports; the creating page
+holds the browser Worker handle and can terminate it. A control-client
+disconnect therefore stops its module workers and is reported as a crash.
+
+The first message on a new connection must be
+`{ type: "connect", protocol: 1, role: "control" | "observer" }`. The worker
+binds that role to the connection. Sending another `connect` message cannot
+change it. A control client may send:
+
+| Message | Fields | Effect |
+|---|---|---|
+| `command` | `requestId`, `command` string | Execute one bounded terminal command |
+| `start` / `stop` | `requestId`, `module` name or numeric ID | Request a module lifecycle change |
+| `snapshot` | `requestId` | Read structured state |
+| `subscribe` / `unsubscribe` | `requestId` | Enable or disable live events |
+| `disconnect` | none | Close the connection |
+
+An observer may send only `snapshot`, `subscribe`, `unsubscribe` and
+`disconnect`. Any other message is rejected, logged to the host worker console
+and published as a `security-rejection` event. `snapshot` responses contain
+`protocol`, `kernel` (`version`, `abi`, `bootState`, `uptimeTicks`,
+`uptimeSeconds`), `modules` (`id`, `name`, `state`, `crashes`,
+`capabilities`, `startable`), `ipc` counters, and `events` (`retained`,
+`total`, `oldestSequence`, sequenced `entries`), plus `securityMode` and a
+`principals` array. That first principal list contains connected client
+`id`, `role` and `connectedAt` values.
+
+The control client also relays `module-worker` and `module-worker-error`
+messages for host-issued worker requests. The host accepts these only for a
+pending request from the same control connection.
+
+Subscribed clients receive `module-state`, `module-log`, `host-error` and
+`security-rejection` events. A connection's role is fixed after handshake;
+clients use a new connection to select another role. There is no
+authentication: same-origin code can request control. Observer read-only
+behavior is enforced by the host protocol, not cryptography. Where
+SharedWorker is unavailable, the terminal uses a dedicated-worker fallback
+that is isolated to one tab and does not provide cross-tab live observation.
 
 ## Versioning
 

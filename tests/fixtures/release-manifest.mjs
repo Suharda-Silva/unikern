@@ -17,7 +17,7 @@ export async function createReleaseFixture() {
   const bundleDirectory = path.join(directory, "bundle");
   const moduleDirectory = path.join(bundleDirectory, "modules");
   const artifactPath = path.join(directory, "unikern.wasm");
-  const bundleArchivePath = path.join(directory, "unikern-web-v0.3.2.zip");
+  const bundleArchivePath = path.join(directory, "unikern-web-v0.4.0.zip");
   const manifestPath = path.join(directory, "unikern-release-manifest.json");
 
   await mkdir(moduleDirectory, { recursive: true });
