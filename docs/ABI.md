@@ -1,6 +1,6 @@
 # UniKern Browser ABI v4
 
-UniKern 0.3.1 exposes ABI 4. The JavaScript host owns the page and workers.
+UniKern 0.3.2 exposes ABI 4. The JavaScript host owns the page and workers.
 The kernel owns command execution, module lifecycle state, capability policy,
 IPC queue state and output formatting. The canonical artifact name is
 `unikern.wasm`.

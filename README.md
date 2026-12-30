@@ -26,9 +26,9 @@ rather than presented as production-ready.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the review and branch policy and
 [SECURITY.md](SECURITY.md) for vulnerability reporting.
 
-## Status: v0.3.1 baseline
+## Status: v0.3.2, ABI 4
 
-UniKern 0.3.1, ABI 4:
+UniKern 0.3.2, ABI 4:
 
 - Portable `unikern-core` crate for capabilities, module lifecycle and IPC,
   separated from the browser adapter.
@@ -43,8 +43,13 @@ UniKern 0.3.1, ABI 4:
 - Host-mediated IPC with sender, recipient, capability and kind validation,
   per-recipient delivery and explicit queue-full behaviour.
 - Read-only observability exports with unambiguous invalid-value behaviour.
-- GitHub Actions verification and tagged release packaging with checksums and
-  build provenance attestation.
+- Versioned release manifests recording the source commit, ABI, artifact and
+  module manifest hashes, web bundle contents and build workflow identity.
+- GitHub build provenance attestations for the kernel artifact, web bundle and
+  release manifest. The manifest checks file consistency, while provenance
+  verification remains necessary to authenticate its metadata.
+- The release manifest is not signed with a project key, and missing or
+  unattested artifacts are not verified.
 
 The read-only Task Manager lives in the separate
 [UnicornOS repository](https://github.com/Suharda-Silva/unicornos). It
@@ -89,6 +94,7 @@ cargo clippy -p unikern-core --all-targets --locked -- -D warnings
 cargo clippy -p unikern --target wasm32-unknown-unknown --lib --locked -- -D warnings
 cargo build -p unikern --target wasm32-unknown-unknown --release --locked
 node --test tests/abi-contract.test.mjs
+node --test tests/release-manifest.test.mjs
 cp target/wasm32-unknown-unknown/release/unikern.wasm web/unikern.wasm
 node tests/browser-e2e.mjs
 ```

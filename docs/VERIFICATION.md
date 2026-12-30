@@ -15,6 +15,22 @@ capability objects and no hidden effects in the portable core.
   clock start and stop, logs and overlong command rejection.
 - Formatting and clippy with warnings denied in CI.
 - Pinned Rust toolchain and lockfile for reproducible builds.
+- Release manifest fixture tests for valid, tampered and missing manifests.
+
+## Release manifest
+
+Manifest version 1 records `manifestVersion`, `unikernVersion`, `abiVersion`,
+`sourceCommit`, the canonical `unikern.wasm` SHA-256, module manifest paths and
+SHA-256 hashes, the web bundle name and SHA-256, every bundled file path and
+SHA-256, and the GitHub workflow reference and run ID. The bundle inventory
+includes `unikern.wasm` and its digest must equal the separately recorded
+artifact digest.
+
+`scripts/release-manifest.mjs` generates the release manifest and checks that
+its artifact, module manifest, bundle file and archive hashes match the
+provided files. This consistency check does not authenticate the manifest
+metadata. Consumers must verify the GitHub build provenance attestation
+separately. There is no offline project signing key.
 
 ## Next layers
 

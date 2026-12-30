@@ -47,7 +47,7 @@ test("artifact has no imports and exposes ABI 4", async () => {
   assert.equal(kernel.unikern_security_mode(), 0);
   assert.equal(kernel.unikern_init(), 0x554e494b);
   assert.equal(kernel.unikern_abi_version(), 4);
-  assert.match(output(), /UniKern 0\.3\.1/);
+  assert.match(output(), /UniKern 0\.3\.2/);
   assert.match(output(), /abi: 4/);
 });
 
